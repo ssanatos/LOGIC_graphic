@@ -275,6 +275,12 @@
             <option value="native">화면 그대로</option>
           </select>
         </label>
+        <label class="vt-field" id="negPosField">× 위치
+          <select id="negPosSel">
+            <option value="fixed">우측 고정</option>
+            <option value="free">자유롭게 움직임</option>
+          </select>
+        </label>
         <button id="bgBtn" class="btn btn-ghost small">🖼 배경 사진</button>
         <button id="bgClearBtn" class="btn btn-ghost small hidden">배경 제거</button>
         <label class="vt-field hidden" id="bgDimField">어둡게 <input type="range" id="bgDim" min="0" max="0.85" step="0.05" value="0.35"></label>
@@ -755,11 +761,12 @@
   ];
 
   var FX = { graphEdge:'flow', graphNode:'breathe', diagram:'relay', diagram2:'none', lineStyle:'metal', pulseDir:'in2out',
-    colorMode:'role', color:'#5ef0ff', speed:1, intensity:1, density:4 };
+    colorMode:'role', color:'#5ef0ff', speed:1, intensity:1, density:4, negPos:'fixed' };
   try{
     var savedFx = JSON.parse(localStorage.getItem('syllo_fx') || 'null');
     if(savedFx && typeof savedFx === 'object') Object.keys(FX).forEach(function(k){ if(savedFx[k] !== undefined) FX[k] = savedFx[k]; });
   }catch(e){}
+  if(FX.negPos !== 'fixed' && FX.negPos !== 'free') FX.negPos = 'fixed';
   function saveFX(){ try{ localStorage.setItem('syllo_fx', JSON.stringify(FX)); }catch(e){} }
 
   function fillSelect(el, list, val, extraFirst){
@@ -2128,6 +2135,7 @@
     stopDiagram();
     container.innerHTML = '';
     container.classList.add('diagram-mode');
+    (function(){ var f = document.getElementById('negPosField'); if(f) f.style.display = 'none'; })();
     var n = groupResults.length;
     if(n === 0){
       container.innerHTML = '<p class="hint" style="padding:20px;">표시할 세트가 없습니다.</p>';
@@ -2496,6 +2504,7 @@
     var container = document.getElementById('network');
     container.classList.remove('diagram-mode');
     container.innerHTML = '';
+    var npf = document.getElementById('negPosField'); if(npf) npf.style.display = '';
     var B = currentGraphBundle;
     currentNodesDS = new vis.DataSet(B.drawNodes);
     currentEdgesDS = new vis.DataSet(B.edges);
@@ -2518,15 +2527,21 @@
             vx += w*dx/d; vy += w*dy/d;
           });
         }
-        acc(p.xNbrs, 1); acc(p.bNbrs, -.5);
-        if(Math.hypot(vx, vy) > .05){
-          var tgt = Math.atan2(vy, vx);
+        var tgt = 0, hasTgt = false;
+        if(FX.negPos === 'fixed'){
+          // × stays on the right side of the term circle
+          tgt = 0; hasTgt = true;
+        } else {
+          acc(p.xNbrs, 1); acc(p.bNbrs, -.5);
+          if(Math.hypot(vx, vy) > .05){ tgt = Math.atan2(vy, vx); hasTgt = true; }
+        }
+        if(hasTgt){
           if(p.theta == null) p.theta = tgt;
           else {
             var d = tgt - p.theta;
             while(d > Math.PI) d -= 2*Math.PI;
             while(d < -Math.PI) d += 2*Math.PI;
-            p.theta += d*.18;
+            if(Math.abs(d) < .002) p.theta = tgt; else p.theta += d*.18;
           }
         } else if(p.theta == null) p.theta = 0;
         var ux = Math.cos(p.theta)*off, uy = Math.sin(p.theta)*off;
@@ -2577,7 +2592,7 @@
     startGraphAnim();
 
     document.getElementById('dragHint').textContent =
-      '노드를 드래그해서 위치를 옮길 수 있습니다. 부정형은 개념 원에 빨간 × 원이 살짝 겹쳐 붙은 모양으로 표시되고, 화살표는 × 쪽을 향하며 함께 움직입니다. 가운데(중간 개념) 노드를 더블클릭하면 결론 화살표를, 결론 화살표를 더블클릭하면 중간 노드를 숨기거나 다시 보이게 할 수 있습니다.';
+      '노드를 드래그해서 위치를 옮길 수 있습니다. 부정형은 개념 원에 빨간 × 원이 살짝 겹쳐 붙은 모양으로 표시되고, 화살표는 × 쪽을 향하며 함께 움직입니다. × 위치는 위쪽 “× 위치”에서 우측 고정 / 자유롭게 움직임을 고를 수 있습니다. 가운데(중간 개념) 노드를 더블클릭하면 결론 화살표를, 결론 화살표를 더블클릭하면 중간 노드를 숨기거나 다시 보이게 할 수 있습니다.';
     document.getElementById('legendBox').innerHTML =
       '<span><i class="ls-solid"></i> 모든 (전칭)</span>' +
       '<span><i class="ls-dashed"></i> 어떤 (특칭)</span>' +
@@ -2757,6 +2772,13 @@
     bgState.dim = parseFloat(e.target.value) || 0;
     if(bgState.img) netEl.style.setProperty('--bg-dim', bgState.dim);
   });
+
+  // ---------- × position (fixed right / free) ----------
+  (function(){
+    var sel = document.getElementById('negPosSel');
+    sel.value = FX.negPos;
+    sel.addEventListener('change', function(){ FX.negPos = sel.value === 'free' ? 'free' : 'fixed'; saveFX(); });
+  })();
 
   // ---------- screen recording ----------
   var vrec = { on:false, recorder:null, chunks:[], raf:0, comp:null, cctx:null, t0:0, timer:0,
